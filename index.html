@@ -40,8 +40,8 @@ button{font:inherit;color:var(--ink);cursor:pointer}
 #card2{transform:rotate(3.5deg) translate(6px,10px) scale(.96)}
 #card3{transform:rotate(-4deg) translate(-8px,16px) scale(.93);background:#d9c9a6}
 #card3::after{content:"";position:absolute;inset:22%;border:3px solid rgba(59,49,40,.25);border-radius:50% 46% 52% 48%}
-#name,#name2{font-size:min(12vw,7vh);line-height:1;margin-top:4%}
-#sound,#sound2{font-size:min(7.5vw,4.4vh);line-height:1.1;color:#6b5a48;min-height:1.1em}
+#name,#name2,#nameP{font-size:min(12vw,7vh);line-height:1;margin-top:4%}
+#sound,#sound2,#soundP{font-size:min(7.5vw,4.4vh);line-height:1.1;color:#6b5a48;min-height:1.1em}
 .in{animation:in .9s ease-out both}
 .in2{animation:in .9s ease-out .25s both}
 @keyframes in{from{opacity:0;transform:translateY(24px) scale(.94)}to{opacity:1;transform:none}}
@@ -123,6 +123,7 @@ h1{font-size:clamp(36px,10vw,52px);line-height:1.05;margin:8px 0 18px;text-align
     <div class="kort" id="card3"></div>
     <div class="kort" id="card2"><img id="animal2" alt=""><div id="name2"></div><div id="sound2"></div></div>
     <div class="kort" id="card"><img id="animal" alt=""><div id="name"></div><div id="sound"></div></div>
+    <div class="kort" id="cardP" hidden><img id="animalP" alt=""><div id="nameP" class="nm"></div><div id="soundP" class="sd"></div></div>
   </div>
 </div>
 
@@ -540,21 +541,31 @@ function fill(cardEl, img, nm, sd, it, c){
   nm.textContent = it.n; sd.textContent = it.s;
   cardEl.style.setProperty('--c', c);
 }
-let upcoming = null, upColor = colors[0], colorI = 0;
+let colorI = 0, hist = [], pos = -1, upcoming = null;
 const nextColor = ()=>colors[colorI++ % colors.length];
 const findItem = k => items().find(x=>x.k===k);
+const valid = e => { const it = e && findItem(e.k); return !!it && !!(bufFor(e.k) || it.b); };
+const newEntry = ()=>{ const k = next(); return k===null ? null : {k, c: nextColor()}; };
+// cards already seen are kept, so the child can swipe back to them
 function show(first){
-  let key = upcoming, c = upColor;
-  if(key===null || !findItem(key) || !(bufFor(key) || findItem(key).b)){ key = next(); c = nextColor(); }
-  if(key===null) return;
-  const it = findItem(key); if(!it) return;
-  fill($('card'), elA, elN, elS, it, c);
+  if(pos+1 < hist.length && valid(hist[pos+1])) pos++;
+  else{
+    const e = valid(upcoming) ? upcoming : newEntry(); if(!e) return;
+    hist = hist.slice(0, pos+1); hist.push(e);
+    if(hist.length > 60) hist.shift();
+    pos = hist.length-1; upcoming = null;
+  }
+  render(first);
+}
+function render(first){
+  const cur = hist[pos], it = cur && findItem(cur.k); if(!it) return;
+  fill($('card'), elA, elN, elS, it, cur.c);
   // the next card already lies underneath, so a swipe reveals it
-  upcoming = next(); upColor = nextColor();
-  const up = upcoming!==null && findItem(upcoming);
-  if(up) fill($('card2'), $('animal2'), $('name2'), $('sound2'), up, upColor);
+  let under = pos+1 < hist.length ? hist[pos+1] : null;
+  if(!valid(under)){ if(!valid(upcoming)) upcoming = newEntry(); under = upcoming; }
+  if(under) fill($('card2'), $('animal2'), $('name2'), $('sound2'), findItem(under.k), under.c);
   if(first) for(const [el,cl] of [[elA,'in'],[elN,'in2'],[elS,'in2']]){ el.classList.remove(cl); void el.offsetWidth; el.classList.add(cl); }
-  current = key; shownAt = performance.now();
+  current = cur.k; shownAt = performance.now();
   elA.classList.remove('hint'); clearTimeout(inviteT);
   speak();
 }
@@ -581,6 +592,24 @@ function cardTo(x, ms, ease){
   const k = Math.min(1, Math.abs(x)/(innerWidth*0.6));
   card2.style.transition = tr;
   card2.style.transform = `rotate(${3.5*(1-k)}deg) translate(${6*(1-k)}px,${10*(1-k)}px) scale(${.96+.04*k})`;
+}
+const cardP = $('cardP');
+const canBack = ()=>pos > 0 && valid(hist[pos-1]);
+function prevTo(dx, ms){
+  const W = innerWidth, x = Math.min(0, -W*1.15 + dx*1.7);
+  cardP.style.transition = ms ? `transform ${ms}ms ease-out` : 'none';
+  cardP.style.transform = `translate(${x}px,${Math.abs(x)*0.05}px) rotate(${x/22}deg)`;
+}
+function preparePrev(){
+  const e = hist[pos-1];
+  fill(cardP, $('animalP'), $('nameP'), $('soundP'), findItem(e.k), e.c);
+  prevTo(0, 0); cardP.hidden = false;
+}
+function hidePrev(){ cardP.hidden = true; cardP.style.transform = ''; }
+function goBack(){
+  if(flying) return; flying = true;
+  prevTo(innerWidth, 280);               // slide all the way onto the deck
+  setTimeout(()=>{ pos--; render(); hidePrev(); flying = false; }, 290);
 }
 let flying = false;
 function goNext(dir){
@@ -759,18 +788,24 @@ let swipe = null;
 document.addEventListener('pointermove', e=>{
   if(mode!=='dyr' || !swipe || e.pointerId!==swipe.id) return;
   swipe.dx = e.clientX - swipe.x;
-  if(Math.abs(swipe.dx) > 8 && !flying) cardTo(swipe.dx, 0);
+  if(flying || Math.abs(swipe.dx) <= 8) return;
+  if(swipe.dx < 0){ if(!cardP.hidden) hidePrev(); cardTo(swipe.dx, 0); }          // towards the left: next card
+  else if(canBack()){ cardTo(0, 0); if(cardP.hidden) preparePrev(); prevTo(swipe.dx, 0); }   // towards the right: previous card
+  else cardTo(swipe.dx*0.15, 0);                                             // first card: just a little tilt
 });
 document.addEventListener('pointerup', e=>{
   if(mode!=='dyr' || !swipe || e.pointerId!==swipe.id) return;
   const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, dt = performance.now() - swipe.t; swipe = null;
   const fast = Math.abs(dx) > 40 && Math.abs(dx)/dt > 0.5;
   const ready = performance.now() - shownAt > 1000;           // no accidental double skips
-  if((Math.abs(dx) > innerWidth*0.22 || fast) && Math.abs(dx) > Math.abs(dy) && ready){ goNext(Math.sign(dx)); return; }
+  const far = (Math.abs(dx) > innerWidth*0.22 || fast) && Math.abs(dx) > Math.abs(dy) && ready;
+  if(far && dx < 0){ hidePrev(); goNext(-1); return; }
+  if(far && dx > 0 && canBack()){ goBack(); return; }
   cardTo(0, 300);                                             // spring back
+  if(!cardP.hidden){ prevTo(0, 250); setTimeout(()=>{ if(!flying) hidePrev(); }, 260); }
   if(Math.abs(dx) < 15 && Math.abs(dy) < 15){ ripple(e.clientX, e.clientY); replay(); }   // tap/point = same card again
 });
-document.addEventListener('pointercancel', ()=>{ swipe = null; cardTo(0, 300); });
+document.addEventListener('pointercancel', ()=>{ swipe = null; cardTo(0, 300); if(!cardP.hidden) hidePrev(); });
 
 for(const ev of ['contextmenu','gesturestart','dblclick']) document.addEventListener(ev, e=>{ if($('panel').hidden) e.preventDefault(); });
 
@@ -779,7 +814,7 @@ $('go').addEventListener('click', ()=>{
   try{ document.documentElement.requestFullscreen?.().catch(()=>{}); }catch(e){}
   audio().resume?.();
   loadBuiltin();
-  upcoming = null; setTimeout(()=>show(true), 300);
+  hist = []; pos = -1; upcoming = null; setTimeout(()=>show(true), 300);
 });
 
 setMode('menu');
