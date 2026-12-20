@@ -30,10 +30,18 @@ button{font:inherit;color:var(--ink);cursor:pointer}
 .drawn:active{transform:translateY(2px)}
 
 /* animals */
-#stage{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);transition:background-color 1.2s ease}
-#animal{width:min(64vw,46vh);height:auto}
-#name{font-size:min(15vw,80px);line-height:1;margin-top:1vh}
-#sound{font-size:min(9vw,46px);line-height:1.1;color:#6b5a48}
+#stage{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:calc(70px + env(safe-area-inset-top)) 16px calc(30px + env(safe-area-inset-bottom));background:#e9e0cb}
+#deck{position:relative;width:min(84vw,58vh);aspect-ratio:3/4}
+.kort{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:7% 6%;
+  background:var(--c,#efdcae);border:3px solid var(--ink);border-radius:26px 20px 28px 22px/22px 28px 20px 26px;box-shadow:0 10px 0 rgba(59,49,40,.14)}
+.kort::before{content:"";position:absolute;inset:10px;border:2px dashed rgba(59,49,40,.28);border-radius:18px 14px 20px 16px;pointer-events:none}
+.kort img{width:80%;height:auto}
+.kort img.photo{width:78%;aspect-ratio:1;object-fit:cover;border:8px solid #fbf6ea;outline:3px solid var(--ink);border-radius:6px;rotate:-2deg;box-shadow:4px 6px 0 rgba(59,49,40,.18)}
+#card2{transform:rotate(3.5deg) translate(6px,10px) scale(.96)}
+#card3{transform:rotate(-4deg) translate(-8px,16px) scale(.93);background:#d9c9a6}
+#card3::after{content:"";position:absolute;inset:22%;border:3px solid rgba(59,49,40,.25);border-radius:50% 46% 52% 48%}
+#name,#name2{font-size:min(12vw,7vh);line-height:1;margin-top:4%}
+#sound,#sound2{font-size:min(7.5vw,4.4vh);line-height:1.1;color:#6b5a48;min-height:1.1em}
 .in{animation:in .9s ease-out both}
 .in2{animation:in .9s ease-out .25s both}
 @keyframes in{from{opacity:0;transform:translateY(24px) scale(.94)}to{opacity:1;transform:none}}
@@ -85,7 +93,6 @@ h1{font-size:clamp(36px,10vw,52px);line-height:1.05;margin:8px 0 18px;text-align
 .acts label input{position:absolute;opacity:0;width:1px;height:1px}
 .acts label:focus-within{outline:3px dashed var(--ink);outline-offset:3px}
 .row img.ph,#nyBilde{object-fit:cover;border:2.5px solid var(--ink);border-radius:10px 14px 9px 12px;background:#fff}
-#animal.photo{width:min(70vw,44vh);aspect-ratio:1;object-fit:cover;border:10px solid #fbf6ea;outline:3px solid var(--ink);border-radius:6px;rotate:-2deg;box-shadow:6px 8px 0 rgba(59,49,40,.18)}
 #nycard{transform:none}
 #nycard label.lbl{display:block;font-size:20px;margin:4px 0 4px}
 #nyNavn{width:100%;font:22px var(--hand);color:var(--ink);background:#fff;border:2.5px solid var(--ink);border-radius:var(--r);padding:8px 14px;min-height:48px}
@@ -104,7 +111,7 @@ h1{font-size:clamp(36px,10vw,52px);line-height:1.05;margin:8px 0 18px;text-align
 #back{margin-top:18px;min-width:140px;min-height:52px;font-size:24px;background:#e3ecd9}
 .nudge{animation:nudge .7s ease-in-out}
 @keyframes nudge{40%{transform:scale(1.06) rotate(-1.5deg)}70%{transform:scale(.99) rotate(1deg)}}
-#card{will-change:transform}
+#card{will-change:transform;touch-action:none}
 .hint{animation:sway 3.2s ease-in-out infinite}
 @keyframes sway{0%,55%,100%{transform:none}65%{transform:translateX(-18px) rotate(-2deg)}78%{transform:translateX(10px) rotate(1deg)}88%{transform:translateX(-4px)}}
 @media (prefers-reduced-motion:reduce){.in,.in2,.dot,.nudge,.hint{animation:none}#stage{transition:none}}
@@ -112,10 +119,10 @@ h1{font-size:clamp(36px,10vw,52px);line-height:1.05;margin:8px 0 18px;text-align
 </head>
 <body>
 <div id="stage" hidden>
-  <div id="card">
-    <img id="animal" alt="">
-    <div id="name"></div>
-    <div id="sound"></div>
+  <div id="deck">
+    <div class="kort" id="card3"></div>
+    <div class="kort" id="card2"><img id="animal2" alt=""><div id="name2"></div><div id="sound2"></div></div>
+    <div class="kort" id="card"><img id="animal" alt=""><div id="name"></div><div id="sound"></div></div>
   </div>
 </div>
 
@@ -527,14 +534,26 @@ function blip(){
   }catch(e){}
 }
 
-function show(){
-  const key = next(); if(key===null) return;
-  const it = items().find(x=>x.k===key); if(!it) return;
-  const name = it.n, sound = it.s;
-  let c; do{ c = colors[Math.floor(Math.random()*colors.length)]; }while(c===$('stage').dataset.c && colors.length>1);
-  $('stage').dataset.c = c; $('stage').style.backgroundColor = c;
-  elA.src = imgOf(it); elA.classList.toggle('photo', !!it.own); elN.textContent = name; elS.textContent = sound;
-  for(const [el,cl] of [[elA,'in'],[elN,'in2'],[elS,'in2']]){ el.classList.remove(cl); void el.offsetWidth; el.classList.add(cl); }
+// fill one card: picture, name, sound text and a soft colour
+function fill(cardEl, img, nm, sd, it, c){
+  img.src = imgOf(it); img.classList.toggle('photo', !!it.own);
+  nm.textContent = it.n; sd.textContent = it.s;
+  cardEl.style.setProperty('--c', c);
+}
+let upcoming = null, upColor = colors[0], colorI = 0;
+const nextColor = ()=>colors[colorI++ % colors.length];
+const findItem = k => items().find(x=>x.k===k);
+function show(first){
+  let key = upcoming, c = upColor;
+  if(key===null || !findItem(key) || !(bufFor(key) || findItem(key).b)){ key = next(); c = nextColor(); }
+  if(key===null) return;
+  const it = findItem(key); if(!it) return;
+  fill($('card'), elA, elN, elS, it, c);
+  // the next card already lies underneath, so a swipe reveals it
+  upcoming = next(); upColor = nextColor();
+  const up = upcoming!==null && findItem(upcoming);
+  if(up) fill($('card2'), $('animal2'), $('name2'), $('sound2'), up, upColor);
+  if(first) for(const [el,cl] of [[elA,'in'],[elN,'in2'],[elS,'in2']]){ el.classList.remove(cl); void el.offsetWidth; el.classList.add(cl); }
   current = key; shownAt = performance.now();
   elA.classList.remove('hint'); clearTimeout(inviteT);
   speak();
@@ -554,11 +573,30 @@ function replay(){
 }
 // swipe like turning a page: the card follows the finger, then slides out and the next slides in
 const card = $('card');
-function cardTo(x, ms, ease){ card.style.transition = ms ? `transform ${ms}ms ${ease||'ease-out'}` : 'none'; card.style.transform = x ? `translateX(${x}px) rotate(${x/25}deg)` : ''; }
+const card2 = $('card2');
+function cardTo(x, ms, ease){
+  const tr = ms ? `transform ${ms}ms ${ease||'ease-out'}` : 'none';
+  card.style.transition = tr; card.style.transform = x ? `translate(${x}px,${Math.abs(x)*0.06}px) rotate(${x/18}deg)` : '';
+  // the card underneath lifts as the top card moves away
+  const k = Math.min(1, Math.abs(x)/(innerWidth*0.6));
+  card2.style.transition = tr;
+  card2.style.transform = `rotate(${3.5*(1-k)}deg) translate(${6*(1-k)}px,${10*(1-k)}px) scale(${.96+.04*k})`;
+}
+let flying = false;
 function goNext(dir){
+  if(flying) return; flying = true;
   const W = innerWidth;
-  cardTo(dir*W*1.2, 260, 'ease-in');
-  setTimeout(()=>{ show(); cardTo(-dir*W*0.6, 0); requestAnimationFrame(()=>requestAnimationFrame(()=>cardTo(0, 480))); }, 260);
+  cardTo(dir*W*1.3, 320, 'ease-in');
+  setTimeout(()=>{
+    show();                                  // top card now shows what was underneath
+    card.style.transition = 'none'; card.style.transform = '';
+    card2.style.transition = 'none'; card2.style.transform = 'rotate(5deg) translate(10px,22px) scale(.9)';
+    card2.style.opacity = '0';
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      card2.style.transition = 'transform .45s ease-out, opacity .3s'; card2.style.opacity = '1'; card2.style.transform = '';
+      flying = false;
+    }));
+  }, 320);
 }
 
 function ripple(x,y){
@@ -721,7 +759,7 @@ let swipe = null;
 document.addEventListener('pointermove', e=>{
   if(mode!=='dyr' || !swipe || e.pointerId!==swipe.id) return;
   swipe.dx = e.clientX - swipe.x;
-  if(Math.abs(swipe.dx) > 8) cardTo(swipe.dx, 0);
+  if(Math.abs(swipe.dx) > 8 && !flying) cardTo(swipe.dx, 0);
 });
 document.addEventListener('pointerup', e=>{
   if(mode!=='dyr' || !swipe || e.pointerId!==swipe.id) return;
@@ -741,7 +779,7 @@ $('go').addEventListener('click', ()=>{
   try{ document.documentElement.requestFullscreen?.().catch(()=>{}); }catch(e){}
   audio().resume?.();
   loadBuiltin();
-  setTimeout(show, 300);
+  upcoming = null; setTimeout(()=>show(true), 300);
 });
 
 setMode('menu');
