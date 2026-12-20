@@ -1,5 +1,5 @@
 // Offline support: cache the whole app on first visit. Bump VERSION when files change.
-const VERSION = 'dyrelyder-v5';
+const VERSION = 'dyrelyder-v6';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'font/patrick-hand.woff2',

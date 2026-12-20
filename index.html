@@ -220,6 +220,24 @@ const builtin = {}, mine = {};   // key -> AudioBuffer
 $('goimg').src = drawnEmoji('🐮');
 
 function audio(){ return ctx = ctx || new (window.AudioContext||window.webkitAudioContext)(); }
+
+// iPhone only lets sound start from a real tap (touchend/click), and can pause it when the app
+// goes to the background. So: on every tap, make sure sound is switched on and running.
+let unlocked = false;
+function unlock(){
+  try{
+    if(navigator.audioSession && !rec && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; // play even on silent
+    const c = audio();
+    if(c.state !== 'running') c.resume?.();
+    if(!unlocked){                         // play one silent sample to open the audio route
+      const b = c.createBuffer(1, 1, 22050), s = c.createBufferSource();
+      s.buffer = b; s.connect(c.destination); s.start(0);
+      unlocked = true;
+    }
+  }catch(e){}
+}
+for(const ev of ['touchend','click','pointerdown']) document.addEventListener(ev, unlock, {capture:true, passive:true});
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden){ unlocked = false; } });
 const decode = b => new Promise((ok,no)=>audio().decodeAudioData(b,ok,no));
 
 // ---------- built-in sounds ----------
@@ -685,7 +703,6 @@ $('go').addEventListener('click', ()=>{
 
 setMode('menu');
 loadBuiltin();
-if(navigator.audioSession) navigator.audioSession.type = 'playback';   // play even when the iPhone is on silent
 loadMine();
 try{ navigator.storage?.persist?.(); }catch(e){}
 if('serviceWorker' in navigator){
