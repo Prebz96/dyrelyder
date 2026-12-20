@@ -84,6 +84,23 @@ h1{font-size:clamp(36px,10vw,52px);line-height:1.05;margin:8px 0 18px;text-align
 .acts .rec.on{background:#d98b6a;color:#fff}
 .acts label input{position:absolute;opacity:0;width:1px;height:1px}
 .acts label:focus-within{outline:3px dashed var(--ink);outline-offset:3px}
+.row img.ph,#nyBilde{object-fit:cover;border:2.5px solid var(--ink);border-radius:10px 14px 9px 12px;background:#fff}
+#animal.photo{width:min(70vw,44vh);aspect-ratio:1;object-fit:cover;border:10px solid #fbf6ea;outline:3px solid var(--ink);border-radius:6px;rotate:-2deg;box-shadow:6px 8px 0 rgba(59,49,40,.18)}
+#nycard{transform:none}
+#nycard label.lbl{display:block;font-size:20px;margin:4px 0 4px}
+#nyNavn{width:100%;font:22px var(--hand);color:var(--ink);background:#fff;border:2.5px solid var(--ink);border-radius:var(--r);padding:8px 14px;min-height:48px}
+#nyNavn:focus-visible{outline:3px dashed var(--ink);outline-offset:3px}
+.nyrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.nyrow .drawn{font-size:18px;padding:0 14px;min-height:44px;display:inline-flex;align-items:center;cursor:pointer;background:#f6e2d6}
+.nyrow .rec{background:#f3dfae}.nyrow .rec.on{background:#d98b6a;color:#fff}
+.nyrow label input{position:absolute;opacity:0;width:1px;height:1px}
+.nyrow label:focus-within{outline:3px dashed var(--ink);outline-offset:3px}
+#nyBilde{width:84px;height:84px}
+#nyLydTxt{font-size:18px;color:#6b5a48;flex-basis:100%}
+#nyLagre{margin-top:14px;width:100%;min-height:52px;font-size:24px;background:#e3ecd9}
+#nyLagre:disabled{opacity:.45;cursor:default}
+#nyHint{font-size:16px;color:#6b5a48;margin:6px 0 0}
+.acts .sure{background:#d98b6a;color:#fff}
 #back{margin-top:18px;min-width:140px;min-height:52px;font-size:24px;background:#e3ecd9}
 @media (prefers-reduced-motion:reduce){.in,.in2,.dot{animation:none}#stage{transition:none}}
 </style>
@@ -112,7 +129,7 @@ h1{font-size:clamp(36px,10vw,52px);line-height:1.05;margin:8px 0 18px;text-align
     <h1>Hva vil du leke med?</h1>
     <div class="card"><button id="go" class="drawn" type="button"><img id="goimg" alt="">Dyr</button></div>
     <div class="card"><h2>Ball</h2><div class="balls" id="balls"></div></div>
-    <button id="own" class="drawn" type="button">Egne dyrelyder …</button>
+    <button id="own" class="drawn" type="button">Egne lyder og bilder …</button>
     <p class="help">Skru opp lyden. Hold inne huset i hjørnet i 2 sekunder for å komme tilbake hit. Tips: lås skjermen til appen med «Guidet tilgang» (iPhone) eller «Fest app» (Android).</p>
     <p class="credit">Ekte dyrelyder: CC0-opptak fra Freesound, via ESC-50-datasettet.</p>
   </div>
@@ -120,9 +137,26 @@ h1{font-size:clamp(36px,10vw,52px);line-height:1.05;margin:8px 0 18px;text-align
 
 <div id="panel" class="screen" hidden>
   <div class="wrap">
-    <h1>Egne dyrelyder</h1>
-    <p class="help" style="margin-top:0">Trykk <b>Ta opp</b> og lag lyden. Opptaket stopper selv etter 4 sekunder, eller når du trykker <b>Stopp</b>. Du kan også velge en lydfil med <b>Fil</b>. Stillhet i starten fjernes. Din lyd erstatter den innebygde. Dyr uten lyd vises ikke i leken. Lydene lagres bare på denne telefonen.</p>
+    <h1>Egne lyder og bilder</h1>
+    <div class="card" id="nycard">
+      <h2>Lag ny</h2>
+      <label class="lbl" for="nyNavn">Navn</label>
+      <input id="nyNavn" type="text" maxlength="20" autocomplete="off" placeholder="F.eks. Bestemor">
+      <div class="nyrow">
+        <img id="nyBilde" alt="Valgt bilde" hidden>
+        <label class="drawn">Ta eller velg bilde<input type="file" accept="image/*" id="nyFil"></label>
+      </div>
+      <div class="nyrow">
+        <span id="nyLydTxt">Ingen lyd ennå</span>
+        <span id="nyMic"></span>
+        <label class="drawn">Lydfil<input type="file" accept="audio/*,video/*" id="nyLydFil"></label>
+        <button id="nyHor" class="drawn" type="button" hidden>Hør</button>
+      </div>
+      <button id="nyLagre" class="drawn" type="button" disabled>Lagre</button>
+      <p id="nyHint">Mangler: navn, bilde og lyd.</p>
+    </div>
     <p id="status" role="status"></p>
+    <p class="help" style="margin-top:0">Under kan du gi alle kort ny lyd. Trykk <b>Ta opp</b>. Opptaket stopper selv etter 4 sekunder, eller når du trykker <b>Stopp</b>. Stillhet i starten fjernes. Kort uten lyd vises ikke i leken. Alt lagres bare på denne telefonen.</p>
     <div id="list"></div>
     <button id="back" class="drawn" type="button">Ferdig</button>
   </div>
@@ -230,14 +264,16 @@ async function prepare(buf){
 let idbP = null;
 function idb(){
   return idbP = idbP || new Promise((ok,no)=>{
-    const r = indexedDB.open('dyrelyder',1);
-    r.onupgradeneeded = ()=>r.result.createObjectStore('lyder');
+    const r = indexedDB.open('dyrelyder',2);
+    r.onupgradeneeded = ()=>{ const d = r.result;
+      if(!d.objectStoreNames.contains('lyder')) d.createObjectStore('lyder');
+      if(!d.objectStoreNames.contains('egne')) d.createObjectStore('egne'); };
     r.onsuccess = ()=>ok(r.result); r.onerror = ()=>no(r.error);
   });
 }
-async function idbDo(mode, fn){
+async function idbDo(mode, fn, store='lyder'){
   const d = await idb();
-  return new Promise((ok,no)=>{ const tx = d.transaction('lyder',mode), st = tx.objectStore('lyder'), r = fn(st);
+  return new Promise((ok,no)=>{ const tx = d.transaction(store,mode), st = tx.objectStore(store), r = fn(st);
     tx.oncomplete = ()=>ok(r && r.result); tx.onerror = ()=>no(tx.error); });
 }
 
@@ -247,6 +283,9 @@ async function loadMine(){
     const all = await new Promise((ok,no)=>{ const out = {}; const c = d.transaction('lyder').objectStore('lyder').openCursor();
       c.onsuccess = ()=>{ const cur = c.result; if(cur){ out[cur.key] = cur.value; cur.continue(); } else ok(out); }; c.onerror = ()=>no(c.error); });
     for(const k in all){ try{ mine[k] = await decode(all[k].slice(0)); }catch(e){} }
+    const own = await new Promise((ok,no)=>{ const out = []; const c = d.transaction('egne').objectStore('egne').openCursor();
+      c.onsuccess = ()=>{ const cur = c.result; if(cur){ out.push(cur.value); cur.continue(); } else ok(out); }; c.onerror = ()=>no(c.error); });
+    egne = own.sort((a,b)=>a.at-b.at).map(x=>({...x, url: URL.createObjectURL(new Blob([x.img],{type:x.type||'image/jpeg'}))}));
     renderList();
   }catch(e){ status.textContent = 'Klarte ikke å hente egne lyder.'; }
 }
@@ -274,7 +313,7 @@ async function deleteMine(key){
 
 // ---------- recording with the microphone ----------
 let rec = null;
-async function toggleRec(key){
+async function toggleRec(key, onBlob = b=>saveBlob(key,b)){
   if(rec){ rec.stop(); return; }
   try{
     if(navigator.audioSession) navigator.audioSession.type = 'play-and-record';
@@ -285,8 +324,8 @@ async function toggleRec(key){
     mr.onstop = ()=>{
       clearInterval(mr.iv); stream.getTracks().forEach(t=>t.stop()); rec = null;
       if(navigator.audioSession) navigator.audioSession.type = 'playback';
-      renderList();
-      saveBlob(key, new Blob(chunks, {type: mr.mimeType || 'audio/mp4'}));
+      status.textContent = ''; renderList();
+      onBlob(new Blob(chunks, {type: mr.mimeType || 'audio/mp4'}));
     };
     mr.start();
     let left = 4; mr.left = left; renderList();
@@ -300,8 +339,8 @@ async function toggleRec(key){
 
 const bufFor = k => mine[k] || builtin[k];
 
-function play(k, done){
-  const buf = bufFor(k);
+function play(k, done){ playBuf(bufFor(k), done); }
+function playBuf(buf, done){
   if(!buf){ setTimeout(done,1200); return; }
   try{
     audio().resume?.();
@@ -312,22 +351,41 @@ function play(k, done){
 }
 
 // ---------- parent panel ----------
+let egne = [], pendingDel = null, delTimer = 0;
+const esc = t => String(t).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// every card the game can show: built-in animals/people/words, then the parent's own cards
+function items(){
+  return animals.map(([e,n,s,k,b])=>({e,n,s,k,b}))
+    .concat(egne.map(x=>({url:x.url, n:x.name, s:'', k:x.id, b:0, own:1})));
+}
+const imgOf = it => it.url || drawnEmoji(it.e);
+
+function micBtn(k){
+  return rec && rec.key===k ? `<button type="button" class="drawn rec on" data-mic="${k}">Stopp (${rec.left})</button>`
+                            : `<button type="button" class="drawn rec" data-mic="${k}">Ta opp</button>`;
+}
 function renderList(){
-  $('list').innerHTML = animals.map(([e,n,,k,b])=>{
-    const m = !!mine[k];
-    const st = m ? '<small class="mine">Din lyd</small>' : b ? '<small>Ekte lyd (innebygd)</small>' : '<small>Ingen lyd – vises ikke</small>';
-    return `<div class="row"><img src="${drawnEmoji(e)}" alt=""><div><b>${n}</b>${st}</div><div class="acts">
-      ${(m||b)?`<button type="button" class="drawn" data-play="${k}">Hør</button>`:''}
-      ${rec && rec.key===k ? `<button type="button" class="drawn rec on" data-mic="${k}">Stopp (${rec.left})</button>` : `<button type="button" class="drawn rec" data-mic="${k}">Ta opp</button>`}
+  $('list').innerHTML = items().map(it=>{
+    const k = it.k, m = !!mine[k], n = esc(it.n);
+    const st = it.own ? '<small class="mine">Eget bilde og lyd</small>' : m ? '<small class="mine">Din lyd</small>' : it.b ? '<small>Ekte lyd (innebygd)</small>' : '<small>Ingen lyd – vises ikke</small>';
+    const del = it.own
+      ? (pendingDel===k ? `<button type="button" class="drawn sure" data-delitem="${k}">Sikker? Slett</button>` : `<button type="button" class="drawn" data-delitem="${k}">Slett</button>`)
+      : (m ? `<button type="button" class="drawn" data-del="${k}">Slett lyd</button>` : '');
+    return `<div class="row"><img ${it.own?'class="ph"':''} src="${imgOf(it)}" alt=""><div><b>${n}</b>${st}</div><div class="acts">
+      ${(m||it.b)?`<button type="button" class="drawn" data-play="${k}">Hør</button>`:''}
+      ${micBtn(k)}
       <label class="drawn">Fil<input type="file" accept="audio/*,video/*" data-rec="${k}" aria-label="Velg lydfil for ${n}"></label>
-      ${m?`<button type="button" class="drawn" data-del="${k}">Slett</button>`:''}
+      ${del}
     </div></div>`;
   }).join('');
+  $('nyMic').innerHTML = micBtn('__ny');
 }
 $('list').addEventListener('click', e=>{
-  const p = e.target.closest('[data-play]'), d = e.target.closest('[data-del]');
+  const p = e.target.closest('[data-play]'), d = e.target.closest('[data-del]'), di = e.target.closest('[data-delitem]');
   if(p) play(p.dataset.play, ()=>{});
   if(d) deleteMine(d.dataset.del);
+  if(di) deleteItem(di.dataset.delitem);
   const m = e.target.closest('[data-mic]');
   if(m) toggleRec(m.dataset.mic);
 });
@@ -336,13 +394,100 @@ $('list').addEventListener('change', e=>{
   if(f) saveMine(e.target.dataset.rec, f);
   e.target.value = '';
 });
-$('own').addEventListener('click', ()=>{ audio().resume?.(); renderList(); $('panel').hidden = false; });
-$('back').addEventListener('click', ()=>{ if(rec) rec.stop(); $('panel').hidden = true; status.textContent=''; });
+
+// delete an own card: first tap asks, second tap deletes
+async function deleteItem(id){
+  if(pendingDel !== id){
+    pendingDel = id; renderList(); clearTimeout(delTimer);
+    delTimer = setTimeout(()=>{ pendingDel = null; renderList(); }, 4000);
+    return;
+  }
+  clearTimeout(delTimer); pendingDel = null;
+  try{
+    await idbDo('readwrite', st=>st.delete(id), 'egne');
+    await idbDo('readwrite', st=>st.delete(id));
+    const x = egne.find(x=>x.id===id); if(x) URL.revokeObjectURL(x.url);
+    egne = egne.filter(x=>x.id!==id); delete mine[id];
+    status.textContent = 'Kortet er slettet.';
+  }catch(err){ status.textContent = 'Klarte ikke å slette.'; }
+  renderList();
+}
+
+// ---------- "Lag ny" form ----------
+const draft = {img:null, url:'', wav:null, buf:null};
+function checkDraft(){
+  const miss = [];
+  if(!$('nyNavn').value.trim()) miss.push('navn');
+  if(!draft.img) miss.push('bilde');
+  if(!draft.wav) miss.push('lyd');
+  $('nyLagre').disabled = miss.length>0;
+  $('nyHint').textContent = miss.length ? 'Mangler: '+miss.join(', ')+'.' : 'Klar! Trykk Lagre.';
+}
+$('nyNavn').addEventListener('input', checkDraft);
+
+// crop to a square and shrink, so photos stay small on the phone
+function squareJpeg(file){
+  return new Promise((ok,no)=>{
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = ()=>{
+      const side = Math.min(im.naturalWidth, im.naturalHeight), out = Math.min(640, side);
+      const c = document.createElement('canvas'); c.width = c.height = out;
+      c.getContext('2d').drawImage(im, (im.naturalWidth-side)/2, (im.naturalHeight-side)/2, side, side, 0, 0, out, out);
+      URL.revokeObjectURL(u);
+      c.toBlob(b=>b ? ok(b) : no(new Error('blob')), 'image/jpeg', .85);
+    };
+    im.onerror = ()=>{ URL.revokeObjectURL(u); no(new Error('img')); };
+    im.src = u;
+  });
+}
+$('nyFil').addEventListener('change', async e=>{
+  const f = e.target.files && e.target.files[0]; e.target.value = '';
+  if(!f) return;
+  try{
+    const b = await squareJpeg(f);
+    draft.img = await b.arrayBuffer();
+    if(draft.url) URL.revokeObjectURL(draft.url);
+    draft.url = URL.createObjectURL(b);
+    $('nyBilde').src = draft.url; $('nyBilde').hidden = false;
+  }catch(err){ status.textContent = 'Klarte ikke å bruke det bildet. Prøv et annet.'; }
+  checkDraft();
+});
+async function draftSound(blob){
+  $('nyLydTxt').textContent = 'Behandler lyden …';
+  try{
+    draft.wav = await prepare(await decode(await blob.arrayBuffer()));
+    draft.buf = await decode(draft.wav.slice(0));
+    $('nyLydTxt').textContent = 'Lyd klar ✔'; $('nyHor').hidden = false;
+    playBuf(draft.buf, ()=>{});
+  }catch(err){ $('nyLydTxt').textContent = 'Klarte ikke å bruke den lyden. Prøv igjen.'; }
+  checkDraft();
+}
+$('nyMic').addEventListener('click', e=>{ if(e.target.closest('[data-mic]')) toggleRec('__ny', draftSound); });
+$('nyLydFil').addEventListener('change', e=>{ const f = e.target.files && e.target.files[0]; e.target.value = ''; if(f) draftSound(f); });
+$('nyHor').addEventListener('click', ()=>{ if(draft.buf) playBuf(draft.buf, ()=>{}); });
+$('nyLagre').addEventListener('click', async ()=>{
+  const name = $('nyNavn').value.trim().slice(0,20);
+  if(!name || !draft.img || !draft.wav) return;
+  const id = 'egen-'+Date.now(), rec0 = {id, name, img: draft.img, type:'image/jpeg', at: Date.now()};
+  try{
+    await idbDo('readwrite', st=>st.put(rec0, id), 'egne');
+    await idbDo('readwrite', st=>st.put(draft.wav, id));
+    egne.push({...rec0, url: draft.url}); mine[id] = draft.buf;
+    Object.assign(draft, {img:null, url:'', wav:null, buf:null});
+    $('nyNavn').value = ''; $('nyBilde').hidden = true; $('nyHor').hidden = true; $('nyLydTxt').textContent = 'Ingen lyd ennå';
+    status.textContent = `«${name}» er lagret og er med i leken ✔`;
+  }catch(err){ status.textContent = 'Klarte ikke å lagre. Prøv igjen.'; }
+  checkDraft(); renderList();
+});
+
+$('own').addEventListener('click', ()=>{ audio().resume?.(); renderList(); checkDraft(); $('panel').hidden = false; });
+$('back').addEventListener('click', ()=>{ if(rec) rec.stop(); $('panel').hidden = true; status.textContent=''; pendingDel = null; });
 
 // ---------- animals ----------
-function playable(){ return animals.map((a,i)=>i).filter(i=>bufFor(animals[i][3]) || animals[i][4]); }
+function playable(){ return items().filter(it=>bufFor(it.k) || it.b).map(it=>it.k); }
 function next(){
   const ok = playable();
+  if(!ok.length) return null;
   bag = bag.filter(i=>ok.includes(i));
   if(!bag.length){ bag = ok.sort(()=>Math.random()-.5); if(bag.length>1 && bag[0]===last) bag.push(bag.shift()); }
   return last = bag.shift();
@@ -360,10 +505,12 @@ function blip(){
 }
 
 function show(){
-  const [emoji,name,sound,key] = animals[next()];
+  const key = next(); if(key===null) return;
+  const it = items().find(x=>x.k===key); if(!it) return;
+  const name = it.n, sound = it.s;
   let c; do{ c = colors[Math.floor(Math.random()*colors.length)]; }while(c===$('stage').dataset.c && colors.length>1);
   $('stage').dataset.c = c; $('stage').style.backgroundColor = c;
-  elA.src = drawnEmoji(emoji); elN.textContent = name; elS.textContent = sound;
+  elA.src = imgOf(it); elA.classList.toggle('photo', !!it.own); elN.textContent = name; elS.textContent = sound;
   for(const [el,cl] of [[elA,'in'],[elN,'in2'],[elS,'in2']]){ el.classList.remove(cl); void el.offsetWidth; el.classList.add(cl); }
   busy = true;
   let fin = false;
