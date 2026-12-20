@@ -107,6 +107,8 @@ h1{font-size:clamp(36px,10vw,52px);line-height:1.05;margin:8px 0 18px;text-align
 #nyLagre{margin-top:14px;width:100%;min-height:52px;font-size:24px;background:#e3ecd9}
 #nyLagre:disabled{opacity:.45;cursor:default}
 #nyHint{font-size:16px;color:#6b5a48;margin:6px 0 0}
+.slow{display:flex;align-items:center;gap:10px;font-size:19px;margin:0 0 12px;min-height:44px;cursor:pointer}
+.slow input{width:26px;height:26px;accent-color:#6b8f5a;flex:none}
 .acts .sure{background:#d98b6a;color:#fff}
 #back{margin-top:18px;min-width:140px;min-height:52px;font-size:24px;background:#e3ecd9}
 .nudge{animation:nudge .7s ease-in-out}
@@ -168,6 +170,7 @@ h1{font-size:clamp(36px,10vw,52px);line-height:1.05;margin:8px 0 18px;text-align
       <button id="nyLagre" class="drawn" type="button" disabled>Lagre</button>
       <p id="nyHint">Mangler: navn, bilde og lyd.</p>
     </div>
+    <label class="slow"><input type="checkbox" id="slowOn"> Spill av egne opptak <b>to ganger</b>: vanlig, så sakte</label>
     <p id="status" role="status"></p>
     <p class="help" style="margin-top:0">Under kan du gi alle kort ny lyd. Trykk <b>Ta opp</b>. Opptaket stopper selv etter 4 sekunder, eller når du trykker <b>Stopp</b>. Stillhet i starten fjernes. Kort uten lyd vises ikke i leken. Alt lagres bare på denne telefonen.</p>
     <div id="list"></div>
@@ -313,7 +316,7 @@ async function loadMine(){
     const d = await idb();
     const all = await new Promise((ok,no)=>{ const out = {}; const c = d.transaction('lyder').objectStore('lyder').openCursor();
       c.onsuccess = ()=>{ const cur = c.result; if(cur){ out[cur.key] = cur.value; cur.continue(); } else ok(out); }; c.onerror = ()=>no(c.error); });
-    for(const k in all){ try{ mine[k] = await decode(all[k].slice(0)); }catch(e){} }
+    for(const k in all){ try{ mine[k] = await decode(all[k].slice(0)); mineWav[k] = all[k]; }catch(e){} }
     const own = await new Promise((ok,no)=>{ const out = []; const c = d.transaction('egne').objectStore('egne').openCursor();
       c.onsuccess = ()=>{ const cur = c.result; if(cur){ out.push(cur.value); cur.continue(); } else ok(out); }; c.onerror = ()=>no(c.error); });
     egne = own.sort((a,b)=>a.at-b.at).map(x=>({...x, url: URL.createObjectURL(new Blob([x.img],{type:x.type||'image/jpeg'}))}));
@@ -328,7 +331,7 @@ async function saveBlob(key, blob){
     const wav = await prepare(raw);
     const buf = await decode(wav.slice(0));
     await idbDo('readwrite', st=>st.put(wav, key));
-    mine[key] = buf;
+    mine[key] = buf; setWav(key, wav);
     status.textContent = 'Lagret! ✔';
     renderList(); play(key, ()=>{});
   }catch(e){
@@ -338,7 +341,7 @@ async function saveBlob(key, blob){
 const saveMine = saveBlob;
 
 async function deleteMine(key){
-  try{ await idbDo('readwrite', st=>st.delete(key)); delete mine[key]; status.textContent = 'Din lyd er slettet.'; renderList(); }
+  try{ await idbDo('readwrite', st=>st.delete(key)); delete mine[key]; setWav(key, null); status.textContent = 'Din lyd er slettet.'; renderList(); }
   catch(e){ status.textContent = 'Klarte ikke å slette.'; }
 }
 
@@ -371,18 +374,60 @@ async function toggleRec(key, onBlob = b=>saveBlob(key,b)){
 const bufFor = k => mine[k] || builtin[k];
 
 function play(k, done){ playBuf(bufFor(k), done); }
+// ---------- slow playback of own recordings (pitch kept, so the voice sounds natural) ----------
+const mineWav = {}, wavURL = {};
+function setWav(k, wav){
+  if(wavURL[k]){ URL.revokeObjectURL(wavURL[k]); delete wavURL[k]; }
+  if(wav) mineWav[k] = wav; else delete mineWav[k];
+}
+let slowOn = true;
+try{ slowOn = localStorage.getItem('sakte') !== 'av'; }catch(e){}
+const SLOW = 0.6;
+let slowAudio = null, curSrc = null, speakToken = 0, slowT = 0;
+function playSlow(k, done){
+  try{
+    if(!wavURL[k]) wavURL[k] = URL.createObjectURL(new Blob([mineWav[k]], {type:'audio/wav'}));
+    const a = slowAudio = slowAudio || new Audio();
+    a.preservesPitch = a.webkitPreservesPitch = a.mozPreservesPitch = true;
+    a.src = wavURL[k]; a.defaultPlaybackRate = SLOW; a.playbackRate = SLOW;
+    let fin = false; const end = ()=>{ if(!fin){ fin = true; done(); } };
+    a.onended = end; a.onerror = end;
+    a.onplaying = ()=>{ a.playbackRate = SLOW; };
+    const dur = mine[k] ? mine[k].duration : 4;
+    setTimeout(end, dur/SLOW*1000 + 1500);  // safety
+    a.play().catch(end);
+  }catch(e){ done(); }
+}
+// own recordings: normal, short pause, then slow
+function playTwice(k, done){
+  const token = ++speakToken;
+  play(k, ()=>{
+    if(token !== speakToken) return;
+    if(slowOn && mineWav[k]) slowT = setTimeout(()=>{ if(token===speakToken) playSlow(k, ()=>{ if(token===speakToken) done(); }); }, 600);
+    else done();
+  });
+}
+function stopSpeak(){
+  speakToken++; clearTimeout(slowT);
+  try{ slowAudio && slowAudio.pause(); }catch(e){}
+  try{ curSrc && curSrc.stop(); }catch(e){}
+}
+
 function playBuf(buf, done){
   if(!buf){ setTimeout(done,1200); return; }
   try{
     audio().resume?.();
-    const src = ctx.createBufferSource(); src.buffer = buf;
-    src.connect(ctx.destination); src.onended = done; src.start();
-    setTimeout(done, buf.duration*1000 + 500); // safety
+    const src = curSrc = ctx.createBufferSource(); src.buffer = buf;
+    let fin = false; const end = ()=>{ if(!fin){ fin = true; done(); } };
+    src.connect(ctx.destination); src.onended = end; src.start();
+    setTimeout(end, buf.duration*1000 + 500); // safety
   }catch(e){ setTimeout(done,1200); }
 }
 
 // ---------- parent panel ----------
 let egne = [], pendingDel = null, delTimer = 0;
+$('slowOn').checked = slowOn;
+$('slowOn').addEventListener('change', e=>{ slowOn = e.target.checked; try{ localStorage.setItem('sakte', slowOn ? 'på' : 'av'); }catch(err){} });
 const esc = t => String(t).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // every card the game can show: built-in animals/people/words, then the parent's own cards
@@ -414,7 +459,7 @@ function renderList(){
 }
 $('list').addEventListener('click', e=>{
   const p = e.target.closest('[data-play]'), d = e.target.closest('[data-del]'), di = e.target.closest('[data-delitem]');
-  if(p) play(p.dataset.play, ()=>{});
+  if(p){ stopSpeak(); playTwice(p.dataset.play, ()=>{}); }
   if(d) deleteMine(d.dataset.del);
   if(di) deleteItem(di.dataset.delitem);
   const m = e.target.closest('[data-mic]');
@@ -438,7 +483,7 @@ async function deleteItem(id){
     await idbDo('readwrite', st=>st.delete(id), 'egne');
     await idbDo('readwrite', st=>st.delete(id));
     const x = egne.find(x=>x.id===id); if(x) URL.revokeObjectURL(x.url);
-    egne = egne.filter(x=>x.id!==id); delete mine[id];
+    egne = egne.filter(x=>x.id!==id); delete mine[id]; setWav(id, null);
     status.textContent = 'Kortet er slettet.';
   }catch(err){ status.textContent = 'Klarte ikke å slette.'; }
   renderList();
@@ -503,7 +548,7 @@ $('nyLagre').addEventListener('click', async ()=>{
   try{
     await idbDo('readwrite', st=>st.put(rec0, id), 'egne');
     await idbDo('readwrite', st=>st.put(draft.wav, id));
-    egne.push({...rec0, url: draft.url}); mine[id] = draft.buf;
+    egne.push({...rec0, url: draft.url}); mine[id] = draft.buf; setWav(id, draft.wav);
     Object.assign(draft, {img:null, url:'', wav:null, buf:null});
     $('nyNavn').value = ''; $('nyBilde').hidden = true; $('nyHor').hidden = true; $('nyLydTxt').textContent = 'Ingen lyd ennå';
     status.textContent = `«${name}» er lagret og er med i leken ✔`;
@@ -559,6 +604,7 @@ function show(first){
 }
 function render(first){
   const cur = hist[pos], it = cur && findItem(cur.k); if(!it) return;
+  stopSpeak(); busy = false;
   fill($('card'), elA, elN, elS, it, cur.c);
   // the next card already lies underneath, so a swipe reveals it
   let under = pos+1 < hist.length ? hist[pos+1] : null;
@@ -574,7 +620,7 @@ let current = null, shownAt = 0, inviteT = 0;
 function speak(){
   busy = true;
   let fin = false;
-  play(current, ()=>{ if(!fin){ fin = true; busy = false; clearTimeout(inviteT); inviteT = setTimeout(()=>{ elA.classList.remove('in','nudge'); elA.classList.add('hint'); }, 1500); } });
+  playTwice(current, ()=>{ if(!fin){ fin = true; busy = false; clearTimeout(inviteT); inviteT = setTimeout(()=>{ elA.classList.remove('in','nudge'); elA.classList.add('hint'); }, 1500); } });
 }
 // tapping (or pointing at) the screen: hear the same card again, it stays
 function replay(){
