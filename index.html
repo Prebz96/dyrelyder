@@ -541,7 +541,12 @@ loadBuiltin();
 if(navigator.audioSession) navigator.audioSession.type = 'playback';   // play even when the iPhone is on silent
 loadMine();
 try{ navigator.storage?.persist?.(); }catch(e){}
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){
+  // When a new version takes over, reload once so the new page shows straight away
+  const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', ()=>{ if(hadController && !reloaded){ reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r=>r.update()).catch(()=>{});
+}
 }
 </script>
 </body>
