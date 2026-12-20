@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#f4ecd8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Dyrelyder">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Dyrelyder</title>
+
+<style>
+@font-face{font-family:"Patrick Hand";src:url(font/patrick-hand.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light;--paper:#f4ecd8;--ink:#3b3128;--ochre:#e2b65c;--sage:#a9c29a;--blue:#9dbdd0;--terra:#d98b6a;--rose:#e8b9ae;
+  --hand:"Patrick Hand","Comic Sans MS",system-ui,sans-serif;--r:255px 18px 225px 18px/18px 225px 18px 255px}
+[hidden]{display:none!important}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:19px/1.4 var(--hand);overflow:hidden;
+  touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* paper grain over everything */
+body::after{content:"";position:fixed;inset:0;z-index:20;pointer-events:none;background-image:var(--grain);opacity:.32;mix-blend-mode:multiply}
+button{font:inherit;color:var(--ink);cursor:pointer}
+.drawn{background:#fbf6ea;border:2.5px solid var(--ink);border-radius:var(--r)}
+.drawn:focus-visible{outline:3px dashed var(--ink);outline-offset:4px}
+.drawn:active{transform:translateY(2px)}
+
+/* animals */
+#stage{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);transition:background-color 1.2s ease}
+#animal{width:min(64vw,46vh);height:auto}
+#name{font-size:min(15vw,80px);line-height:1;margin-top:1vh}
+#sound{font-size:min(9vw,46px);line-height:1.1;color:#6b5a48}
+.in{animation:in .9s ease-out both}
+.in2{animation:in .9s ease-out .25s both}
+@keyframes in{from{opacity:0;transform:translateY(24px) scale(.94)}to{opacity:1;transform:none}}
+.dot{position:fixed;width:70px;height:70px;margin:-35px 0 0 -35px;border:3px solid rgba(59,49,40,.35);border-radius:50% 46% 52% 48%;pointer-events:none;animation:dot 1.1s ease-out forwards}
+@keyframes dot{from{transform:scale(.4);opacity:1}to{transform:scale(1.8);opacity:0}}
+
+/* balls */
+#ballstage{position:fixed;inset:0;overflow:hidden;background:linear-gradient(#c9dfe6,#e8eadb 70%,var(--paper))}
+#scene{position:absolute;inset:0;width:100%;height:100%}
+#ball,#shadow{position:absolute;left:0;top:0;will-change:transform}
+#ball img{width:100%;height:100%;display:block}
+#spin{width:100%;height:100%}
+#shadow{background:rgba(59,49,40,.22);border-radius:50%}
+
+#home{position:fixed;z-index:6;top:max(12px,env(safe-area-inset-top));left:12px;width:56px;height:56px;border-radius:50%;border:0;padding:0;
+  background:conic-gradient(var(--ink) calc(var(--p,0)*1turn),rgba(59,49,40,.25) 0);touch-action:none}
+#home::before{content:"";position:absolute;inset:4px;border-radius:50%;background:#fbf6ea}
+#home svg{position:relative;width:28px;height:28px}
+
+/* menu + panel */
+.screen{position:fixed;inset:0;z-index:5;overflow-y:auto;touch-action:pan-y;padding:max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
+.wrap{max-width:560px;margin:0 auto}
+h1{font-size:clamp(36px,10vw,52px);line-height:1.05;margin:8px 0 18px;text-align:center;font-weight:400}
+.card{background:#fbf6ea;border:2.5px solid var(--ink);border-radius:var(--r);padding:16px;margin-bottom:18px}
+.card:nth-child(odd){transform:rotate(-.6deg)}.card:nth-child(even){transform:rotate(.5deg)}
+.card h2{font-size:32px;font-weight:400;margin:0 0 8px;line-height:1}
+#go{display:flex;align-items:center;justify-content:center;gap:18px;width:100%;min-height:120px;font-size:44px;background:#f3dfae}
+#go img{width:96px;height:96px}
+.balls{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:10px}
+.balls button{padding:8px 4px 6px;font-size:18px;line-height:1.1;min-height:44px}
+.balls button:nth-child(3n+1){background:#e3ecd9}.balls button:nth-child(3n+2){background:#f6e2d6}.balls button:nth-child(3n){background:#dfe9ef}
+.balls img{width:64px;height:64px;display:block;margin:0 auto 2px}
+#own{width:100%;min-height:52px;font-size:22px}
+.help{font-size:18px;margin:14px 0 0}
+.credit{font-size:15px;color:#6b5a48;margin:8px 0 0}
+
+#panel{background:var(--paper);user-select:text;-webkit-user-select:text}
+#status{min-height:1.4em;margin:0 0 10px;color:#9a4a2a}
+.row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 0;border-top:2px dashed rgba(59,49,40,.3)}
+.row img{width:50px;height:50px}
+.row b{display:block;font-size:22px;font-weight:400;line-height:1.1}
+.row small{font-size:16px;color:#6b5a48}
+.row small.mine{color:#4d7a3a}
+.acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.acts .drawn{font-size:18px;padding:0 12px;min-height:44px;display:inline-flex;align-items:center;cursor:pointer}
+.acts label{background:#f6e2d6}
+.acts .rec{background:#f3dfae}
+.acts .rec.on{background:#d98b6a;color:#fff}
+.acts label input{position:absolute;opacity:0;width:1px;height:1px}
+.acts label:focus-within{outline:3px dashed var(--ink);outline-offset:3px}
+#back{margin-top:18px;min-width:140px;min-height:52px;font-size:24px;background:#e3ecd9}
+@media (prefers-reduced-motion:reduce){.in,.in2,.dot{animation:none}#stage{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage" hidden>
+  <div>
+    <img id="animal" alt="">
+    <div id="name"></div>
+    <div id="sound"></div>
+  </div>
+</div>
+
+<div id="ballstage" hidden>
+  <svg id="scene" aria-hidden="true"></svg>
+  <div id="shadow"></div>
+  <div id="ball"><div id="spin"><img id="ballimg" alt=""></div></div>
+</div>
+
+<button id="home" type="button" hidden aria-label="Hold inne for å gå til menyen">
+  <svg viewBox="0 0 32 32" fill="none" stroke="#3b3128" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15 L16 5.5 L27 15.5"/><path d="M8.5 13 L8 27 L24.5 27.3 L24 13"/><path d="M14 27 L14 20 L19 20 L19 27"/></svg>
+</button>
+
+<div id="start" class="screen">
+  <div class="wrap">
+    <h1>Hva vil du leke med?</h1>
+    <div class="card"><button id="go" class="drawn" type="button"><img id="goimg" alt="">Dyr</button></div>
+    <div class="card"><h2>Ball</h2><div class="balls" id="balls"></div></div>
+    <button id="own" class="drawn" type="button">Egne dyrelyder …</button>
+    <p class="help">Skru opp lyden. Hold inne huset i hjørnet i 2 sekunder for å komme tilbake hit. Tips: lås skjermen til appen med «Guidet tilgang» (iPhone) eller «Fest app» (Android).</p>
+    <p class="credit">Ekte dyrelyder: CC0-opptak fra Freesound, via ESC-50-datasettet.</p>
+  </div>
+</div>
+
+<div id="panel" class="screen" hidden>
+  <div class="wrap">
+    <h1>Egne dyrelyder</h1>
+    <p class="help" style="margin-top:0">Trykk <b>Ta opp</b> og lag lyden. Opptaket stopper selv etter 4 sekunder, eller når du trykker <b>Stopp</b>. Du kan også velge en lydfil med <b>Fil</b>. Stillhet i starten fjernes. Din lyd erstatter den innebygde. Dyr uten lyd vises ikke i leken. Lydene lagres bare på denne telefonen.</p>
+    <p id="status" role="status"></p>
+    <div id="list"></div>
+    <button id="back" class="drawn" type="button">Ferdig</button>
+  </div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const svgURL = s => 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);
+
+// paper grain
+document.documentElement.style.setProperty('--grain', `url("${svgURL(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .45  0 0 0 0 .38  0 0 0 0 .3  0 0 0 .55 0"/></filter><rect width="240" height="240" filter="url(#n)"/></svg>`)}")`);
+
+// "Drawn" look: wobbly edges, ink outline and soft colours, baked into one static image
+function drawnSvg(content, seed=3){
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 200 200" width="200" height="200">
+  <defs><filter id="f" x="-15%" y="-15%" width="130%" height="130%">
+    <feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="2" seed="${seed}" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="7" xChannelSelector="R" yChannelSelector="G" result="d"/>
+    <feMorphology in="d" operator="dilate" radius="3.2" result="m"/>
+    <feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="1" seed="${seed+4}" result="n2"/>
+    <feDisplacementMap in="m" in2="n2" scale="4" xChannelSelector="R" yChannelSelector="G" result="m2"/>
+    <feFlood flood-color="#3b3128"/><feComposite in2="m2" operator="in" result="o"/>
+    <feColorMatrix in="d" type="saturate" values=".72" result="s"/>
+    <feComponentTransfer in="s" result="s2"><feFuncR type="linear" slope=".9" intercept=".08"/><feFuncG type="linear" slope=".9" intercept=".07"/><feFuncB type="linear" slope=".88" intercept=".05"/></feComponentTransfer>
+    <feMerge><feMergeNode in="o"/><feMergeNode in="s2"/></feMerge>
+  </filter></defs><g filter="url(#f)">${content}</g></svg>`;
+}
+const drawnCache = {};
+function drawnEmoji(emoji){
+  if(drawnCache[emoji]) return drawnCache[emoji];
+  const c = document.createElement('canvas'); c.width = c.height = 160;
+  const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '136px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  g.fillText(emoji, 80, 88);
+  const seed = [...emoji].reduce((a,ch)=>a+ch.codePointAt(0),0)%50;
+  return drawnCache[emoji] = svgURL(drawnSvg(`<image x="20" y="20" width="160" height="160" href="${c.toDataURL()}" xlink:href="${c.toDataURL()}"/>`, seed));
+}
+
+// [emoji, name, sound text, key, has built-in sound]
+const animals = [
+  ['🐮','Ku','Mø!','ku',1],['🐶','Hund','Voff voff!','hund',1],['🐱','Katt','Mjau!','katt',1],
+  ['🐷','Gris','Nøff nøff!','gris',1],['🐑','Sau','Bæææ!','sau',1],['🐓','Hane','Kykkeliky!','hane',1],
+  ['🐔','Høne','Klukk klukk!','hone',1],['🐸','Frosk','Kvakk kvakk!','frosk',1],
+  ['🐦‍⬛','Kråke','Kra kra!','kraake',1],['🪰','Flue','Bzzzz!','flue',1],
+  ['🐴','Hest','Ihihihi!','hest',0],['🦆','And','Rapp rapp!','and',0],['🐐','Geit','Mæææ!','geit',0],
+  ['🐤','Kylling','Pip pip!','kylling',0],['🦉','Ugle','Uhu!','ugle',0],['🦁','Løve','Rooaar!','love',0],
+  ['🐘','Elefant','Trutt trutt!','elefant',0],['🐝','Bie','Summ summ!','bie',0],['🐭','Mus','Pip pip!','mus',0],
+  ['🐵','Ape','U-u-a-a!','ape',0],['🐺','Ulv','Auuuu!','ulv',0],['🐻','Bjørn','Brrrumm!','bjorn',0],
+  ['🐯','Tiger','Grrrr!','tiger',0],['🐍','Slange','Sssss!','slange',0],['👨','Pappa','Hei!','pappa',0],
+  ['👩','Mamma','Hei!','mamma',0]
+];
+// soft watercolour washes
+const colors = ['#efdcae','#d5e3cf','#f2d6c9','#d9e5ec','#e7dcea','#f1e3c6','#dfe7d2','#f3dcd2'];
+const elA = $('animal'), elN = $('name'), elS = $('sound'), status = $('status');
+let busy = false, last = -1, bag = [], ctx = null, db = null;
+const builtin = {}, mine = {};   // key -> AudioBuffer
+
+$('goimg').src = drawnEmoji('🐮');
+
+function audio(){ return ctx = ctx || new (window.AudioContext||window.webkitAudioContext)(); }
+const decode = b => new Promise((ok,no)=>audio().decodeAudioData(b,ok,no));
+
+// ---------- built-in sounds ----------
+function loadBuiltin(){
+  for(const a of animals){
+    const k = a[3];
+    if(!a[4] || builtin[k]) continue;
+    fetch('lyd/'+k+'.mp3').then(r=>r.arrayBuffer()).then(decode).then(buf=>{ builtin[k]=buf; }).catch(()=>{});
+  }
+}
+
+// ---------- own sounds: stored in the artifact's database as small WAV (base64) ----------
+function b64ToBuf(s){ const bin = atob(s), u = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u.buffer; }
+function bufToB64(ab){ const u = new Uint8Array(ab); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s); }
+
+// Trim leading silence, cap at 4 s, resample to 22.05 kHz mono, normalise, fade out, encode 16-bit WAV
+async function prepare(buf){
+  const SR = 22050, MAX = 4;
+  const src = buf.getChannelData(0), n = src.length;
+  let peak = 0; for(let i=0;i<n;i+=8) peak = Math.max(peak, Math.abs(src[i]));
+  let start = 0; const th = peak*0.08;
+  for(let i=0;i<n;i++){ if(Math.abs(src[i])>th){ start = Math.max(0, i - Math.floor(buf.sampleRate*0.05)); break; } }
+  const dur = Math.min(MAX, (n-start)/buf.sampleRate);
+  const off = new OfflineAudioContext(1, Math.ceil(dur*SR), SR);
+  const s = off.createBufferSource(); s.buffer = buf; s.connect(off.destination); s.start(0, start/buf.sampleRate, dur);
+  const out = (await off.startRendering()).getChannelData(0);
+  let p = 0; for(const v of out) p = Math.max(p, Math.abs(v));
+  const g = p>0 ? 0.9/p : 1, fade = Math.floor(SR*0.25), len = out.length;
+  const wav = new DataView(new ArrayBuffer(44+len*2));
+  const str = (o,t)=>{ for(let i=0;i<t.length;i++) wav.setUint8(o+i,t.charCodeAt(i)); };
+  str(0,'RIFF'); wav.setUint32(4,36+len*2,true); str(8,'WAVEfmt '); wav.setUint32(16,16,true);
+  wav.setUint16(20,1,true); wav.setUint16(22,1,true); wav.setUint32(24,SR,true); wav.setUint32(28,SR*2,true);
+  wav.setUint16(32,2,true); wav.setUint16(34,16,true); str(36,'data'); wav.setUint32(40,len*2,true);
+  for(let i=0;i<len;i++){
+    let v = out[i]*g; if(i>len-fade) v *= (len-i)/fade;
+    wav.setInt16(44+i*2, Math.max(-1,Math.min(1,v))*32767, true);
+  }
+  return wav.buffer;
+}
+
+// ---------- storage on this phone (IndexedDB) ----------
+let idbP = null;
+function idb(){
+  return idbP = idbP || new Promise((ok,no)=>{
+    const r = indexedDB.open('dyrelyder',1);
+    r.onupgradeneeded = ()=>r.result.createObjectStore('lyder');
+    r.onsuccess = ()=>ok(r.result); r.onerror = ()=>no(r.error);
+  });
+}
+async function idbDo(mode, fn){
+  const d = await idb();
+  return new Promise((ok,no)=>{ const tx = d.transaction('lyder',mode), st = tx.objectStore('lyder'), r = fn(st);
+    tx.oncomplete = ()=>ok(r && r.result); tx.onerror = ()=>no(tx.error); });
+}
+
+async function loadMine(){
+  try{
+    const d = await idb();
+    const all = await new Promise((ok,no)=>{ const out = {}; const c = d.transaction('lyder').objectStore('lyder').openCursor();
+      c.onsuccess = ()=>{ const cur = c.result; if(cur){ out[cur.key] = cur.value; cur.continue(); } else ok(out); }; c.onerror = ()=>no(c.error); });
+    for(const k in all){ try{ mine[k] = await decode(all[k].slice(0)); }catch(e){} }
+    renderList();
+  }catch(e){ status.textContent = 'Klarte ikke å hente egne lyder.'; }
+}
+
+async function saveBlob(key, blob){
+  status.textContent = 'Behandler lyden …';
+  try{
+    const raw = await decode(await blob.arrayBuffer());
+    const wav = await prepare(raw);
+    const buf = await decode(wav.slice(0));
+    await idbDo('readwrite', st=>st.put(wav, key));
+    mine[key] = buf;
+    status.textContent = 'Lagret! ✔';
+    renderList(); play(key, ()=>{});
+  }catch(e){
+    status.textContent = 'Klarte ikke å bruke den lyden. Prøv igjen.';
+  }
+}
+const saveMine = saveBlob;
+
+async function deleteMine(key){
+  try{ await idbDo('readwrite', st=>st.delete(key)); delete mine[key]; status.textContent = 'Din lyd er slettet.'; renderList(); }
+  catch(e){ status.textContent = 'Klarte ikke å slette.'; }
+}
+
+// ---------- recording with the microphone ----------
+let rec = null;
+async function toggleRec(key){
+  if(rec){ rec.stop(); return; }
+  try{
+    if(navigator.audioSession) navigator.audioSession.type = 'play-and-record';
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    const mr = new MediaRecorder(stream), chunks = [];
+    rec = mr; rec.key = key;
+    mr.ondataavailable = e=>{ if(e.data.size) chunks.push(e.data); };
+    mr.onstop = ()=>{
+      clearInterval(mr.iv); stream.getTracks().forEach(t=>t.stop()); rec = null;
+      if(navigator.audioSession) navigator.audioSession.type = 'playback';
+      renderList();
+      saveBlob(key, new Blob(chunks, {type: mr.mimeType || 'audio/mp4'}));
+    };
+    mr.start();
+    let left = 4; mr.left = left; renderList();
+    status.textContent = 'Tar opp … lag lyden nå!';
+    mr.iv = setInterval(()=>{ mr.left = --left; renderList(); if(left<=0 && mr.state==='recording') mr.stop(); }, 1000);
+  }catch(e){
+    rec = null; renderList();
+    status.textContent = 'Fikk ikke tilgang til mikrofonen. Gi Dyrelyder lov i Innstillinger, eller bruk Fil.';
+  }
+}
+
+const bufFor = k => mine[k] || builtin[k];
+
+function play(k, done){
+  const buf = bufFor(k);
+  if(!buf){ setTimeout(done,1200); return; }
+  try{
+    audio().resume?.();
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    src.connect(ctx.destination); src.onended = done; src.start();
+    setTimeout(done, buf.duration*1000 + 500); // safety
+  }catch(e){ setTimeout(done,1200); }
+}
+
+// ---------- parent panel ----------
+function renderList(){
+  $('list').innerHTML = animals.map(([e,n,,k,b])=>{
+    const m = !!mine[k];
+    const st = m ? '<small class="mine">Din lyd</small>' : b ? '<small>Ekte lyd (innebygd)</small>' : '<small>Ingen lyd – vises ikke</small>';
+    return `<div class="row"><img src="${drawnEmoji(e)}" alt=""><div><b>${n}</b>${st}</div><div class="acts">
+      ${(m||b)?`<button type="button" class="drawn" data-play="${k}">Hør</button>`:''}
+      ${rec && rec.key===k ? `<button type="button" class="drawn rec on" data-mic="${k}">Stopp (${rec.left})</button>` : `<button type="button" class="drawn rec" data-mic="${k}">Ta opp</button>`}
+      <label class="drawn">Fil<input type="file" accept="audio/*,video/*" data-rec="${k}" aria-label="Velg lydfil for ${n}"></label>
+      ${m?`<button type="button" class="drawn" data-del="${k}">Slett</button>`:''}
+    </div></div>`;
+  }).join('');
+}
+$('list').addEventListener('click', e=>{
+  const p = e.target.closest('[data-play]'), d = e.target.closest('[data-del]');
+  if(p) play(p.dataset.play, ()=>{});
+  if(d) deleteMine(d.dataset.del);
+  const m = e.target.closest('[data-mic]');
+  if(m) toggleRec(m.dataset.mic);
+});
+$('list').addEventListener('change', e=>{
+  const f = e.target.files && e.target.files[0];
+  if(f) saveMine(e.target.dataset.rec, f);
+  e.target.value = '';
+});
+$('own').addEventListener('click', ()=>{ audio().resume?.(); renderList(); $('panel').hidden = false; });
+$('back').addEventListener('click', ()=>{ if(rec) rec.stop(); $('panel').hidden = true; status.textContent=''; });
+
+// ---------- animals ----------
+function playable(){ return animals.map((a,i)=>i).filter(i=>bufFor(animals[i][3]) || animals[i][4]); }
+function next(){
+  const ok = playable();
+  bag = bag.filter(i=>ok.includes(i));
+  if(!bag.length){ bag = ok.sort(()=>Math.random()-.5); if(bag.length>1 && bag[0]===last) bag.push(bag.shift()); }
+  return last = bag.shift();
+}
+
+// soft, quiet "pling" when tapping while the animal is still talking
+function blip(){
+  try{
+    audio();
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+    o.type='sine'; o.frequency.value = [523,587,659,784][Math.floor(Math.random()*4)];
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.07,t+.02); g.gain.exponentialRampToValueAtTime(.001,t+.6);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t+.65);
+  }catch(e){}
+}
+
+function show(){
+  const [emoji,name,sound,key] = animals[next()];
+  let c; do{ c = colors[Math.floor(Math.random()*colors.length)]; }while(c===$('stage').dataset.c && colors.length>1);
+  $('stage').dataset.c = c; $('stage').style.backgroundColor = c;
+  elA.src = drawnEmoji(emoji); elN.textContent = name; elS.textContent = sound;
+  for(const [el,cl] of [[elA,'in'],[elN,'in2'],[elS,'in2']]){ el.classList.remove(cl); void el.offsetWidth; el.classList.add(cl); }
+  busy = true;
+  let fin = false;
+  play(key, ()=>{ if(!fin){ fin = true; busy = false; } });
+}
+
+function ripple(x,y){
+  const d = document.createElement('div'); d.className='dot';
+  d.style.left = x+'px'; d.style.top = y+'px';
+  document.body.appendChild(d); setTimeout(()=>d.remove(),1200);
+}
+
+// ---------- balls ----------
+// [name, bounciness, size, squishiness, gravity, air drag, kick, rolling grip, wall bounce, stick time]
+const BALLS = {
+  fotball: ['Fotball',  .66,1,   1,  1,   .15,1,   .5, .8, 0],
+  handball:['Håndball', .48,.9,  1.1,1,   .15,.92, .12,.7, 0],
+  tennis:  ['Tennisball',.8,.55, .7, 1,   .35,1.05,.6, .85,0],
+  basket:  ['Basketball',.76,1.1,.6, 1.15,.08,1.02,.55,.8, 0],
+  slim:    ['Slimball', .12,.85, 3.5,1.1, .25,.78, .02,.2, .35],
+  sprett:  ['Sprettball',.93,.45,.5, 1.25,.03,1.25,.75,.95,0],
+  bade:    ['Badeball', .55,1.3, 1.6,.42, 1.6,1.35,.6, .75,0]
+};
+function ballShapes(t){
+  const c = '<circle cx="50" cy="50" r="46"', ink = '#3b3128';
+  const clip = `<clipPath id="c"><circle cx="50" cy="50" r="46"/></clipPath>`;
+  const S = {
+    fotball:`${c} fill="#f7f1e3"/><g clip-path="url(#c)" fill="${ink}"><polygon points="50,32 67,44 60,64 40,64 33,44"/>
+      <polygon points="50,-6 64,4 50,14 36,4"/><polygon points="98,30 106,46 92,54 84,40"/><polygon points="2,30 16,40 8,54 -6,46"/>
+      <polygon points="80,88 92,98 78,106 70,92"/><polygon points="20,88 30,92 22,106 8,98"/></g>
+      <g stroke="${ink}" stroke-width="2.5"><line x1="50" y1="32" x2="50" y2="14"/><line x1="67" y1="44" x2="84" y2="40"/>
+      <line x1="33" y1="44" x2="16" y2="40"/><line x1="60" y1="64" x2="70" y2="84"/><line x1="40" y1="64" x2="30" y2="84"/></g>`,
+    handball:`${c} fill="#f7f1e3"/><g clip-path="url(#c)"><path d="M-5 32 Q50 58 105 32 L105 -5 L-5 -5Z" fill="#6f95c2"/>
+      <path d="M-5 72 Q50 50 105 72 L105 105 L-5 105Z" fill="#e9c35e"/><path d="M50 -5 Q30 50 50 105" stroke="#c9644a" stroke-width="6" fill="none"/></g>`,
+    tennis:`${c} fill="#cbd96a"/><g clip-path="url(#c)" fill="none" stroke="#f7f1e3" stroke-width="5"><path d="M8 16 Q42 50 8 84"/><path d="M92 16 Q58 50 92 84"/></g>`,
+    basket:`${c} fill="#d9874a"/><g clip-path="url(#c)" fill="none" stroke="${ink}" stroke-width="3"><line x1="0" y1="50" x2="100" y2="50"/>
+      <line x1="50" y1="0" x2="50" y2="100"/><path d="M18 8 Q40 50 18 92"/><path d="M82 8 Q60 50 82 92"/></g>`,
+    slim:`<path d="M50 4 C76 3 96 22 96 48 C97 60 91 64 94 74 C91 88 74 97 52 96 C44 100 40 91 30 94 C12 91 4 72 5 52 C3 26 24 5 50 4Z" fill="#8cc47a"/>
+      <circle cx="66" cy="62" r="7" fill="#6aa65a"/><circle cx="38" cy="70" r="5" fill="#6aa65a"/>`,
+    sprett:`${c} fill="#c96b8e"/><g clip-path="url(#c)" fill="none" stroke-width="10"><path d="M-5 40 Q50 10 105 45" stroke="#ecd27a"/><path d="M-5 68 Q50 38 105 73" stroke="#8fc1d4"/></g>`,
+    bade:`<g clip-path="url(#c)"><path d="M50 50 L50 -10 L110 20Z" fill="#d0705a"/><path d="M50 50 L110 20 L110 80Z" fill="#f7f1e3"/>
+      <path d="M50 50 L110 80 L50 110Z" fill="#6f95c2"/><path d="M50 50 L50 110 L-10 80Z" fill="#e9c35e"/>
+      <path d="M50 50 L-10 80 L-10 20Z" fill="#f7f1e3"/><path d="M50 50 L-10 20 L50 -10Z" fill="#88b27a"/></g><circle cx="50" cy="50" r="9" fill="#f7f1e3" stroke="${ink}" stroke-width="2"/>`
+  };
+  const shine = `<path d="M26 30 Q32 20 44 18" stroke="#fff" stroke-opacity=".7" stroke-width="5" stroke-linecap="round" fill="none"/>`;
+  return `<defs>${clip}</defs><g transform="translate(20 20) scale(1.6)">${S[t]}${shine}</g>`;
+}
+const ballURL = {};
+for(const t in BALLS) ballURL[t] = svgURL(drawnSvg(ballShapes(t), t.length*7));
+$('balls').innerHTML = Object.entries(BALLS).map(([k,[n]])=>`<button type="button" class="drawn" data-ball="${k}"><img alt="" src="${ballURL[k]}">${n}</button>`).join('');
+
+// calm drawn scenery: sun, clouds, grassy hill along the floor line
+function drawScene(){
+  const W = innerWidth, H = innerHeight, fy = floorY(), ink = '#3b3128';
+  let hill = `M-10 ${fy}`;
+  for(let x=0;x<=W+40;x+=40) hill += ` Q${x+20} ${fy-4+Math.sin(x*.05)*3} ${x+40} ${fy+Math.sin(x*.03)*2}`;
+  hill += ` L${W+10} ${H+10} L-10 ${H+10}Z`;
+  let grass = '';
+  for(let x=24;x<W;x+=58+((x*7)%23)) grass += `<path d="M${x-6} ${fy+3} q-1 -8 -7 -14 M${x} ${fy+3} q1 -9 5 -17 M${x+6} ${fy+3} q2 -6 9 -10" stroke-width="2"/>`;
+  const cloud = (x,y,s)=>`<path transform="translate(${x} ${y}) scale(${s})" d="M0 30 Q-4 12 14 12 Q18 -4 38 2 Q54 -6 62 12 Q80 12 76 30 Z" fill="#fbf6ea"/>`;
+  $('scene').innerHTML = `<g stroke="${ink}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="${W-70}" cy="${70}" r="34" fill="#ecc874"/>
+    ${cloud(W*.12, H*.12, 1.1)}${cloud(W*.55, H*.2, .8)}
+    <path d="${hill}" fill="#a9c29a"/>${grass}
+    <path d="M0 ${fy+H*.07} Q${W*.3} ${fy+H*.05} ${W*.6} ${fy+H*.08} T${W} ${fy+H*.07}" stroke-opacity=".35"/>
+  </g>`;
+}
+
+const B = {type:'fotball', x:0, y:0, vx:0, vy:0, rot:0, sq:0, sqv:0, R:60, hold:0, last:0};
+let mode = 'menu', raf = 0;
+const elBall = $('ball'), elSpin = $('spin'), elShadow = $('shadow');
+const floorY = () => innerHeight*0.86;
+
+function sizeBall(){
+  B.R = Math.max(24, Math.min(innerWidth, innerHeight)*0.16*BALLS[B.type][2]);
+  // the drawn image has a margin: ball occupies 160/200 of it
+  const s = B.R*2*1.25; elBall.style.width = elBall.style.height = s+'px';
+}
+function startBall(t){
+  B.type = t; $('ballimg').src = ballURL[t]; sizeBall(); drawScene();
+  B.x = innerWidth/2; B.y = floorY()*0.3; B.vx = 0; B.vy = 0; B.rot = 0; B.sq = 0; B.sqv = 0; B.hold = 0;
+  setMode('ball');
+  B.last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(step);
+}
+function kick(px){
+  const H = innerHeight, W = innerWidth, [, , , , g, , k] = BALLS[B.type];
+  const dir = px < B.x ? 1 : -1;               // push away from the finger
+  B.hold = 0;
+  B.vy = -H*1.75*k*Math.sqrt(g)*(0.92 + Math.random()*0.16);
+  B.vx = dir*W*(0.3 + Math.random()*0.5)*k;
+}
+function step(now){
+  const dt = Math.min(0.033, (now - B.last)/1000); B.last = now;
+  const H = innerHeight, W = innerWidth, R = B.R, fy = floorY();
+  const [, e, , soft, g, drag, , grip, wall, stick] = BALLS[B.type];
+  if(B.hold > 0){ B.hold -= dt; }              // slime sticks to the floor for a moment
+  else{
+    B.vy += H*3.2*g*dt;
+    B.vx -= B.vx*drag*dt; B.vy -= B.vy*drag*dt;
+    B.x += B.vx*dt; B.y += B.vy*dt;
+  }
+  if(B.y + R > fy){
+    B.y = fy - R;
+    const hit = B.vy;
+    if(hit > H*0.2){ B.sqv += Math.min(hit/H, 3)*1.6*soft; B.vy = -hit*e; if(stick){ B.hold = stick; B.vx *= .2; } }
+    else B.vy = 0;
+    B.vx *= Math.pow(grip, dt);               // rolling friction
+  }
+  if(B.y - R < 0 && B.vy < 0){ B.y = R; B.vy = -B.vy*wall; }
+  if(B.x - R < 0 && B.vx < 0){ B.x = R; B.vx = -B.vx*wall; }
+  if(B.x + R > W && B.vx > 0){ B.x = W - R; B.vx = -B.vx*wall; }
+  if(B.hold <= 0) B.rot += B.vx*dt/R;
+  const k = 260/soft, damp = 14/Math.sqrt(soft);
+  B.sqv += (-k*B.sq - damp*B.sqv)*dt; B.sq += B.sqv*dt;
+  const q = Math.max(-0.3, Math.min(B.type==='slim' ? 0.6 : 0.45, B.sq));
+  const onFloor = B.y + R >= fy - 1, S = R*1.25;
+  elBall.style.transform = `translate(${B.x-S}px,${B.y-S + (onFloor ? R*q : 0)}px) scale(${1+q},${1-q})`;
+  elSpin.style.transform = `rotate(${B.rot}rad)`;
+  const h = Math.max(0, Math.min(1, (fy - (B.y+R))/(H*0.6)));
+  const sw = R*2*(1-h*0.6)*(1+q);
+  elShadow.style.width = sw+'px'; elShadow.style.height = R*0.3*(1-h*0.5)+'px';
+  elShadow.style.opacity = 1-h*0.7;
+  elShadow.style.transform = `translate(${B.x-sw/2}px,${fy - R*0.12}px)`;
+  if(mode==='ball') raf = requestAnimationFrame(step);
+}
+addEventListener('resize', ()=>{ if(mode==='ball'){ sizeBall(); drawScene(); } });
+$('balls').addEventListener('click', e=>{
+  const b = e.target.closest('[data-ball]'); if(!b) return;
+  try{ document.documentElement.requestFullscreen?.().catch(()=>{}); }catch(err){}
+  startBall(b.dataset.ball);
+});
+
+// ---------- modes & home button ----------
+function setMode(m){
+  mode = m;
+  $('start').hidden = m!=='menu';
+  $('stage').hidden = m!=='dyr';
+  $('ballstage').hidden = m!=='ball';
+  $('home').hidden = m==='menu';
+  if(m!=='ball') cancelAnimationFrame(raf);
+}
+{
+  const h = $('home'); let t0 = 0, iv = 0;
+  const stop = ()=>{ clearInterval(iv); iv = 0; h.style.setProperty('--p',0); };
+  h.addEventListener('pointerdown', e=>{
+    e.stopPropagation(); e.preventDefault(); t0 = performance.now(); clearInterval(iv);
+    iv = setInterval(()=>{
+      const p = (performance.now()-t0)/2000; h.style.setProperty('--p', Math.min(1,p));
+      if(p>=1){ stop(); setMode('menu'); }
+    }, 30);
+  });
+  for(const ev of ['pointerup','pointercancel','pointerleave']) h.addEventListener(ev, stop);
+}
+
+document.addEventListener('pointerdown', e=>{
+  if(mode==='menu' || !$('panel').hidden) return;
+  e.preventDefault();
+  if(mode==='ball'){ kick(e.clientX); return; }
+  ripple(e.clientX, e.clientY);
+  if(busy) blip(); else show(); // ignore mashing until the animal sound has finished
+},{passive:false});
+
+for(const ev of ['contextmenu','gesturestart','dblclick']) document.addEventListener(ev, e=>{ if($('panel').hidden) e.preventDefault(); });
+
+$('go').addEventListener('click', ()=>{
+  setMode('dyr');
+  try{ document.documentElement.requestFullscreen?.().catch(()=>{}); }catch(e){}
+  audio().resume?.();
+  loadBuiltin();
+  setTimeout(show, 300);
+});
+
+setMode('menu');
+loadBuiltin();
+if(navigator.audioSession) navigator.audioSession.type = 'playback';   // play even when the iPhone is on silent
+loadMine();
+try{ navigator.storage?.persist?.(); }catch(e){}
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
